@@ -162,8 +162,19 @@ required SELECT permissions. For another installation, identify the
 actual application account and host before applying grants.
 
 Do not switch the application's connection to root or grant
-ALL PRIVILEGES to bypass a permission error. Current features do not
-require UPDATE, DELETE, CREATE, ALTER or DROP permissions.
+ALL PRIVILEGES to bypass a permission error.
+
+The administrator page (admin.php) also adds, edits and deletes books,
+so the application account needs these table-scoped grants on books:
+
+```sql
+GRANT INSERT, UPDATE, DELETE
+ON `paper_trail_books`.`books`
+TO 'papertrail_app'@'localhost';
+```
+
+No feature requires CREATE, ALTER or DROP permissions for the
+application account.
 
 Review database permissions before testing any new database-backed
 feature.
@@ -234,11 +245,18 @@ Syntax checks do not replace functional testing.
 - All book records are fictional demonstration data.
 - Displayed prices are in AUD.
 - Do not add real customer or payment information.
-- These are local development instructions, not an AWS deployment guide.
-- Cloud configuration, credentials and testing must be addressed separately.
+- The sections above are local XAMPP instructions. AWS steps are in the
+  next section and have not yet been verified.
+- Never commit credentials. On AWS they are set as environment properties.
 - Customer accounts must contain fictional details and test-only passwords.
-- Administrator book management remains a static demonstration; a stored
-  role does not establish implemented administrator authorisation.
+- Administrator page: admin.php lets an account with role admin list, add,
+  edit and delete books (including stock) and view registered customers.
+  The role is checked in the database on every request. Public
+  registration cannot create administrators; an administrator is created
+  through the database (see the AWS section) or by changing role in users.
+  Orders, checkout and payments are not part of the administrator page.
+  This page was tested on Linux with MariaDB 10.11 and PHP 8.3 using
+  fictional accounts. It has not been tested on XAMPP, MySQL 8.4 or AWS.
 - Profile editing, password reset, email verification, account deletion
   and login throttling are not implemented.
 - Customer order history, checkout and payment processing are not implemented.
@@ -246,3 +264,50 @@ Syntax checks do not replace functional testing.
   shared session storage must be reviewed before cloud deployment.
 - Authentication is an assessment prototype, not a production-ready service.
 - Customer-account functionality has not been tested on AWS.
+## AWS Elastic Beanstalk deployment (not yet verified)
+
+Status: this procedure is written but has not yet been confirmed on AWS.
+Results will be recorded in the Assessment 3 report.
+
+Planned setup (AWS Academy Learner Lab, region us-east-1):
+- One Elastic Beanstalk environment (PHP platform, single instance).
+- One Amazon RDS for MySQL instance (single AZ, not publicly accessible).
+- The Elastic Beanstalk instance is added to the same security group as the
+  database so that the database accepts its connections.
+
+Upload the project files with index.php at the root of the ZIP (not inside a
+folder). The .platform folder must be included.
+
+Environment properties (Elastic Beanstalk > Configuration > Updates,
+monitoring, and logging > Environment properties):
+
+| Property | Purpose |
+|---|---|
+| DB_HOST | RDS endpoint address |
+| DB_NAME | paper_trail_books |
+| DB_USER | Limited application account name |
+| DB_PASSWORD | Password for that account (chosen by you) |
+| SETUP_DB_USER | RDS master user, used only by database/setup.php |
+| SETUP_DB_PASSWORD | Master password. Remove after the first successful setup |
+| ADMIN_EMAIL | Email of the administrator account to create (fictional address) |
+| ADMIN_PASSWORD | Test-only password, 15-72 characters. Remove after the first successful setup |
+
+On every deployment, .platform/hooks/postdeploy/01_setup_database.sh runs
+database/setup.php. It creates the books and users tables (and the six
+sample books) only if they do not exist, creates the limited application
+account with table-level permissions, and creates the administrator. It can
+be run repeatedly without overwriting data. Its output is written to
+/var/log/eb-hooks.log. It never fails the deployment, so check that log if a
+page reports the database as unavailable.
+
+The administrator password is hashed by database/setup.php before it is stored,
+so the plain password is only needed in the environment for the first run.
+Remove ADMIN_PASSWORD and SETUP_DB_PASSWORD from the environment afterwards.
+If you prefer not to store the password in the environment, run
+database/make-password-hash.php on your computer and set ADMIN_PASSWORD_HASH
+instead of ADMIN_PASSWORD.
+
+Sessions use HTTP cookies on the default Elastic Beanstalk address (no HTTPS
+certificate is configured). This is acceptable only for the demonstration
+with fictional data. Sessions are stored on the instance's disk, so they
+are lost if the instance is replaced.

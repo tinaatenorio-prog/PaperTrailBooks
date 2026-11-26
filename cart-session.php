@@ -8,7 +8,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
     session_set_cookie_params([
         'lifetime' => 0,
-        'path' => '/PaperTrailBooks/',
+        'path' => '/', // Site root: works locally and on Elastic Beanstalk.
         'secure' => false, // Local HTTP only; require HTTPS for deployment.
         'httponly' => true,
         'samesite' => 'Lax',
